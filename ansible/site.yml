@@ -4,9 +4,11 @@
   become: true
   vars:
     tms_image: "tms-web"
-    tms_tag: "2026_6_8_38158"
+    tms_tag: "2026_6_8_38158"        # переопределяется: -e "tms_tag=2026_6_8_38158"
     tms_port: 5000
     tms_data_dir: "/data/tms"
+    tms_health_path: "/"            # эндпоинт health-check; у реального TMS может быть /health
+    tms_ok_codes: [200, 302]        # 302 (редирект на логин) тоже признак "приложение живо"
 
   tasks:
     - name: Проверить, что Docker установлен
@@ -14,12 +16,14 @@
       register: docker_version
       changed_when: false
       failed_when: docker_version.rc != 0
+      tags: [install]
 
     - name: Создать каталог для данных TMS
       ansible.builtin.file:
         path: "{{ tms_data_dir }}"
         state: directory
         mode: "0755"
+      tags: [install]
 
     - name: Собрать образ TMS из Dockerfile
       community.docker.docker_image:
@@ -30,6 +34,7 @@
           path: ../docker
           dockerfile: Dockerfile
         state: present
+      tags: [install]
 
     - name: Запустить контейнер TMS
       community.docker.docker_container:
@@ -41,19 +46,21 @@
           - "{{ tms_port }}:5000"
         volumes:
           - "{{ tms_data_dir }}:/app/data"
-      register: container_result
+      tags: [start]
 
     - name: Health-check (проверка, что TMS отвечает)
       ansible.builtin.uri:
-        url: "http://localhost:{{ tms_port }}/"
+        url: "http://localhost:{{ tms_port }}{{ tms_health_path }}"
         method: GET
-        status_code: 200
+        status_code: "{{ tms_ok_codes }}"
         timeout: 10
       register: health_result
       retries: 12
       delay: 5
-      until: health_result.status == 200
+      until: health_result.status in tms_ok_codes
+      tags: [start]
 
     - name: Вывести результат
       ansible.builtin.debug:
-        msg: "TMS запущена и отвечает (попыток: {{ health_result.attempts | default('n/a') }})"
+        msg: "TMS запущена и отвечает (HTTP {{ health_result.status }}, попыток: {{ health_result.attempts | default('n/a') }})"
+      tags: [start]
