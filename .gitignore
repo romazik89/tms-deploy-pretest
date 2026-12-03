@@ -10,12 +10,23 @@ appsettings.*.json
 *.pfx
 secrets/
 
+# Конфиги с учётными данными / чувствительные профили (шаблоны — через *.example)
+connection.json
+szk.xml
+finapp.config
+*.lic
+
+# Данные и бэкапы БД
+*.BKP
+*.bkp
+*.bak
+*.dump
+*.sql
+
 # Архивы и артефакты
 *.tar.gz
 *.zip
 *.7z
-*.bkp
-*.bak
 
 # Логи и временные файлы
 *.log
