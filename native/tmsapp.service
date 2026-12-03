@@ -4,6 +4,10 @@ After=network.target
 
 [Service]
 WorkingDirectory=/opt/TMS/www
+# ПРИМЕЧАНИЕ: install.sh перегенерирует этот юнит и подставляет путь к dotnet
+# через `command -v dotnet` (или использует self-contained бинарь TMS.WebUI без dotnet).
+# Для self-contained сборки ExecStart выглядит так:
+#   ExecStart=/opt/TMS/www/TMS.WebUI --server.urls=http://0.0.0.0:5000
 ExecStart=/usr/share/dotnet/dotnet /opt/TMS/www/TMS.WebUI.dll --server.urls=http://0.0.0.0:5000
 Restart=always
 RestartSec=10
