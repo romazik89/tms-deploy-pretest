@@ -4,9 +4,11 @@
   become: true
   vars:
     tms_image: "tms-web"
-    tms_tag: "2026_6_1_12000"   # предыдущая версия (переопределяется через -e)
+    tms_tag: "2026_6_1_12000"        # предыдущая версия (переопределяется: -e "tms_tag=...")
     tms_port: 5000
     tms_data_dir: "/data/tms"
+    tms_health_path: "/"
+    tms_ok_codes: [200, 302]
 
   tasks:
     - name: Проверить, что образ предыдущей версии существует
@@ -14,12 +16,14 @@
         name: "{{ tms_image }}:{{ tms_tag }}"
       register: image_info
       failed_when: image_info.images | length == 0
+      tags: [rollback]
 
     - name: Остановить и удалить текущий контейнер
       community.docker.docker_container:
         name: tms-web
         state: absent
         force_kill: true
+      tags: [rollback]
 
     - name: Запустить контейнер с предыдущим образом
       community.docker.docker_container:
@@ -31,18 +35,21 @@
           - "{{ tms_port }}:5000"
         volumes:
           - "{{ tms_data_dir }}:/app/data"
+      tags: [rollback]
 
     - name: Health-check после отката
       ansible.builtin.uri:
-        url: "http://localhost:{{ tms_port }}/"
+        url: "http://localhost:{{ tms_port }}{{ tms_health_path }}"
         method: GET
-        status_code: 200
+        status_code: "{{ tms_ok_codes }}"
         timeout: 10
       register: health_result
       retries: 12
       delay: 5
-      until: health_result.status == 200
+      until: health_result.status in tms_ok_codes
+      tags: [rollback]
 
     - name: Вывести результат отката
       ansible.builtin.debug:
-        msg: "Откат на {{ tms_tag }} выполнен, TMS отвечает (попыток: {{ health_result.attempts | default('n/a') }})"
+        msg: "Откат на {{ tms_tag }} выполнен, TMS отвечает (HTTP {{ health_result.status }}, попыток: {{ health_result.attempts | default('n/a') }})"
+      tags: [rollback]
